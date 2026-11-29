@@ -1,0 +1,9 @@
+{
+  "lead_aliases": {
+    "AVR": "aVR",
+    "AVL": "aVL",
+    "AVF": "aVF"
+  },
+  "bandpass_hz": [0.5, 40.0],
+  "butterworth_order": 4
+}

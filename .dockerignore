@@ -1,0 +1,5 @@
+device_output/
+.venv/
+**/__pycache__/
+**/*.pyc
+*.tmp

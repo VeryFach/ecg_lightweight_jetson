@@ -1,0 +1,57 @@
+# --- Python bytecode & cache ---
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- Virtual environment ---
+.venv/
+.venv-*/
+venv/
+env/
+ENV/
+
+# Runtime output and machine-specific TensorRT engines
+device_output/
+*.engine
+*.plan
+*.trt
+*.timing
+*.timings
+*.log
+
+# Local ECG records and datasets
+raw/
+data/
+
+# --- File sementara ---
+*.tmp
+*.temp
+.cache/
+tmp/
+temp/
+
+# --- IDE / editor ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Metadata OS ---
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# --- Secret / env lokal ---
+.env
+.env.*
+!.env.example
+
+# ONNX models and configuration files are intentionally tracked.
