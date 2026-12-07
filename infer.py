@@ -56,13 +56,18 @@ def model_path(model: str, precision: str) -> Path:
         return HERE / f'models/int8_qdq/{model}_s8s8_minmax.onnx'
     if precision == 'fp32':
         return HERE / f'models/fp32/{model}_seed42_fold01_fp32.onnx'
+    if precision == 'fp16':
+        return HERE / f'models/fp32/{model}_seed42_fold01_fp32.onnx'
+    if precision == 'mixed_qdq' and model.endswith('_kd'):
+        return HERE / f'models/graphs/{model}_mixed_explicit_qdq_fp16.onnx'
     raise ValueError(f'Unknown precision: {precision}')
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', choices=MODELS, required=True)
-    parser.add_argument('--precision', choices=('int8_qdq', 'fp32'), default='int8_qdq')
+    parser.add_argument('--precision', choices=('int8_qdq', 'mixed_qdq', 'fp32'), default='int8_qdq',
+                        help='ONNX source graph; FP16 is available only as a TensorRT engine')
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument('--record', type=Path, help='Raw ECG basename without .hea/.dat/.mat')
     inputs.add_argument('--tensor', type=Path, help='Unnormalized fused [12,64,64] .npy')
@@ -86,7 +91,7 @@ def main() -> None:
     shifted = logits[0] - logits[0].max()
     scores = np.exp(shifted) / np.exp(shifted).sum()
     index = int(scores.argmax())
-    print(json.dumps({'model': args.model, 'precision': args.precision,
+    print(json.dumps({'model': args.model, 'source_graph': args.precision,
                       'backend': 'ONNX Runtime CPUExecutionProvider',
                       'input_shape': list(x.shape), 'class_index': index,
                       'class_code': CLASSES[index], 'display_label': DISPLAY[index],

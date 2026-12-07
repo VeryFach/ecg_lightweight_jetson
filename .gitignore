@@ -55,3 +55,38 @@ $RECYCLE.BIN/
 !.env.example
 
 # ONNX models and configuration files are intentionally tracked.
+
+# Private experiment inputs, identities, evidence and generated outputs
+datasets/
+fixtures/
+test_tensors/
+predictions/
+audit_deployment_15_configs/
+*_audit_*/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.jsonl
+*.csv
+!docs/*.csv
+*.tar
+*.tar.gz
+*.zip
+*approval*
+*authorization*
+*credential*
+*secret*
+*.pem
+*.key
+*.p12
+*.pfx
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+*.log
+logs/
+results/
+outputs/

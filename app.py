@@ -23,7 +23,7 @@ from ui_backend import demo_records, predict, uploaded_steps, uploaded_tensor, z
 st.set_page_config(page_title="ECG Orin Nano | 6 model", layout="wide")
 st.title("ECG multiresolution STFT | 6 model student")
 st.caption("Paket mandiri Jetson Orin Nano: DSCNN, MobileNetV2, ShuffleNetV2; natural dan KD")
-st.warning("Alat penelitian, bukan diagnosis klinis. INT8 QDQ mengalami penurunan Macro F1 besar pada uji host 164 rekaman; hasil di perangkat belum tervalidasi.")
+st.warning("Research use only; not a clinically validated diagnostic system. Engine precision requires inspector evidence.")
 
 
 @st.cache_resource(show_spinner=False)
@@ -35,14 +35,9 @@ def cpu_session(model: str, precision: str):
 
 
 def host_metrics() -> pd.DataFrame:
-    rows = []
-    for model in MODELS:
-        report = json.loads((HERE / "reports" / f"{model}_host_qdq.json").read_text(encoding="utf-8"))
-        evaluation = report["evaluation"]
-        rows.append({"model": model, "FP32 Macro F1": evaluation["fp32"]["macro_f1"],
-                     "INT8 QDQ Macro F1": evaluation["int8_qdq"]["macro_f1"],
-                     "top-1 berubah": evaluation["changed_top1_vs_fp32"]})
-    return pd.DataFrame(rows)
+    return pd.DataFrame([{"model": model, "source ONNX": "included",
+                          "physical classification": "verified" if model == "dscnn_natural" else "pending"}
+                         for model in MODELS])
 
 
 def upload_stamp(file):
@@ -69,7 +64,7 @@ def waveform_frame(samples: np.ndarray, rate: int, lead_index: int) -> pd.DataFr
 
 with st.expander("Status model dan batas hasil", expanded=True):
     st.dataframe(host_metrics(), hide_index=True, use_container_width=True)
-    st.caption("Evaluasi ONNX Runtime CPU pada 164 rekaman host. Angka ini bukan hasil TensorRT/Jetson. Skor satu rekaman di bawah adalah softmax logit, bukan kalibrasi probabilitas klinis.")
+    st.caption("DSCNN natural FP16: 6,209 test records, accuracy 0.924303, Macro-F1 0.804873. Other physical classification cells remain pending. Softmax scores are not clinically calibrated probabilities.")
 
 left, right = st.columns(2)
 with left:
@@ -81,8 +76,11 @@ with left:
     batch_records = None
     if mode == "Contoh ECG bawaan":
         demos = demo_records()
-        source, record = st.selectbox("Rekaman", demos,
-                                      format_func=lambda item: f"{item[0]} / {item[1].name}")
+        if demos:
+            source, record = st.selectbox("Rekaman", demos,
+                                          format_func=lambda item: f"{item[0]} / {item[1].name}")
+        else:
+            st.info("No bundled ECG records. Upload a record or a fused STFT tensor.")
     elif mode == "Unggah satu rekaman":
         source = st.selectbox("Sumber", ["PTBXL", "ZHENG"])
         st.caption("PTB-XL: .hea + .dat. Zheng: .hea + .mat. Nama dasar kedua file harus sama.")
@@ -107,16 +105,29 @@ with left:
 
 with right:
     selected = st.multiselect("Model", MODELS, default=list(MODELS))
-    precision = st.selectbox("Presisi", ["int8_qdq", "fp32"],
-                             format_func=lambda value: "INT8 QDQ" if value == "int8_qdq" else "FP32")
-    engine_paths = [HERE / "device_output" / "engines" / f"{model}_int8_qdq.plan" for model in selected]
-    engine_ready = bool(selected) and all(path.is_file() for path in engine_paths)
-    backends = ["ONNX Runtime CPU"] + (["TensorRT"] if precision == "int8_qdq" and engine_ready else [])
+    precision = st.selectbox("Precision", ["fp32", "fp16", "int8_qdq", "mixed_qdq"],
+                             format_func=lambda value: {"fp32": "FP32 ONNX", "fp16": "FP16 TensorRT",
+                                                        "int8_qdq": "INT8 QDQ ONNX / TensorRT", "mixed_qdq": "Mixed QDQ TensorRT"}[value])
+    mixed_selection_valid = precision != "mixed_qdq" or all(model.endswith("_kd") for model in selected)
+    engine_paths = [HERE / "device_output" / "engines" / f"{model}_{precision}.plan" for model in selected]
+    engine_ready = False
+    if mixed_selection_valid and precision in ("fp16", "int8_qdq", "mixed_qdq") and selected and all(path.is_file() for path in engine_paths):
+        from deployment import verify_engine
+        try:
+            engine_ready = all(bool(verify_engine(path, model, precision, model_path(model, precision)))
+                               for model, path in zip(selected, engine_paths))
+        except (OSError, ValueError, RuntimeError, KeyError):
+            engine_ready = False
+    backends = [] if precision == "fp16" or not mixed_selection_valid else ["ONNX Runtime CPU"]
+    if engine_ready:
+        backends.append("TensorRT")
+    if not backends:
+        st.info("Mixed QDQ is defined for KD students only; select KD models with conforming engines.")
     backend = st.selectbox("Backend", backends)
     if backend == "ONNX Runtime CPU":
-        st.caption("Inferensi CPU pada ONNX yang ada dalam folder ini. GPU memerlukan engine TensorRT yang dibangun dan divalidasi pada perangkat.")
-    else:
-        st.caption("Engine TensorRT lokal terdeteksi; jalankan validate_engines.py sebelum memakai hasil perangkat.")
+        st.caption("ONNX Runtime CPU runs the selected source graph. FP16 TensorRT execution requires an inspected engine.")
+    elif backend == "TensorRT":
+        st.caption("TensorRT engine and exact live inspector evidence are verified for this selection.")
 
 input_signature = (mode, source, str(record) if record else None, upload_stamp(header_file),
                    upload_stamp(signal_file), upload_stamp(zip_file), upload_stamp(tensor_file),
@@ -129,7 +140,7 @@ ready = (mode == 'Contoh ECG bawaan' and record is not None
          or mode == 'Unggah satu rekaman' and header_file is not None and signal_file is not None
          or mode == 'Unggah ZIP batch' and batch_records is not None
          or mode == 'Unggah tensor STFT fusi' and tensor_file is not None)
-if st.button('Proses ECG dan jalankan 6 model', type='primary', disabled=not ready or not selected):
+if st.button('Proses ECG dan jalankan 6 model', type='primary', disabled=not ready or not selected or not backend):
     if mode == 'Contoh ECG bawaan':
         work = [{'id': record.name, 'source': source, 'path': record, 'reference': ''}]
     elif mode == 'Unggah satu rekaman':
@@ -253,4 +264,5 @@ if output:
             with st.expander(f"{model} · {result['display_label']} · {result['model_forward_ms']:.1f} ms"):
                 st.bar_chart(pd.DataFrame({'skor softmax': result['scores']}, index=DISPLAY))
                 st.json({'logits': result['logits'], 'backend': result['backend'],
-                         'precision': result['precision']})
+                         'requested_precision': result['precision'],
+                         'actual_precision_evidence': result['actual_precision_evidence']})

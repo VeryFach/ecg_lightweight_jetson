@@ -1,0 +1,10 @@
+# CPU inference and standalone Streamlit UI. TensorRT/PyCUDA come from the JetPack image.
+streamlit==1.43.0
+onnxruntime==1.23.2; python_version < "3.11"
+onnxruntime==1.30.0; python_version >= "3.11"
+numpy==1.26.4
+# Streamlit's PyArrow dependency is otherwise unbounded; newer releases need NumPy 2.
+pyarrow==19.0.1
+scipy==1.15.1
+pandas==2.2.3
+wfdb==4.3.1

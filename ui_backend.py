@@ -175,11 +175,13 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
 
 def predict(x: np.ndarray, model: str, precision: str, backend: str,
             session=None) -> dict:
-    if model not in MODELS or precision not in ("fp32", "int8_qdq"):
+    if model not in MODELS or precision not in ("fp32", "int8_qdq", "mixed_qdq", "fp16"):
         raise ValueError("Model atau presisi tidak dikenal")
     if x.shape != (1, 12, 64, 64) or x.dtype != np.float32 or not np.isfinite(x).all():
         raise ValueError("Input model harus float32 [1,12,64,64] dan finite")
     if backend == "ONNX Runtime CPU":
+        if precision == "fp16":
+            raise ValueError("FP16 is a TensorRT engine configuration; ONNX Runtime uses the source FP32 graph")
         if session is None:
             import onnxruntime as ort
             session = ort.InferenceSession(str(model_path(model, precision)),
@@ -188,11 +190,11 @@ def predict(x: np.ndarray, model: str, precision: str, backend: str,
         logits = np.asarray(session.run(None, {session.get_inputs()[0].name: x})[0])
         latency_ms = (perf_counter() - started) * 1000
     elif backend == "TensorRT":
-        if precision != "int8_qdq":
-            raise ValueError("Paket ini hanya membangun engine INT8 QDQ")
-        engine_path = HERE / "device_output" / "engines" / f"{model}_int8_qdq.plan"
+        engine_path = HERE / "device_output" / "engines" / f"{model}_{precision}.plan"
         if not engine_path.is_file():
             raise FileNotFoundError(f"Engine belum dibuat di perangkat: {engine_path.name}")
+        from deployment import verify_engine
+        precision_evidence = verify_engine(engine_path, model, precision, model_path(model, precision))
         from tensorrt_runner import TensorRTEngineRunner
         logits, latency_ms = TensorRTEngineRunner(engine_path).run(x)
         logits = np.asarray(logits).reshape(1, 6)
@@ -204,6 +206,8 @@ def predict(x: np.ndarray, model: str, precision: str, backend: str,
     index = int(np.argmax(scores))
     return {
         "model": model, "precision": precision, "backend": backend,
+        "source_graph": precision if backend == "ONNX Runtime CPU" else None,
+        "actual_precision_evidence": precision_evidence if backend == "TensorRT" else "ONNX source graph; engine precision not applicable",
         "class_code": CLASSES[index], "display_label": DISPLAY[index],
         "top_score": float(scores[index]), "scores": scores.tolist(),
         "logits": logits[0].tolist(), "model_forward_ms": float(latency_ms),
