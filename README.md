@@ -18,7 +18,7 @@ The independently verified **DSCNN natural FP16** classification result on the 6
 
 ## Data and label contract
 
-The source datasets are [PTB-XL (Wagner et al., Scientific Data 2020)](https://doi.org/10.1038/s41597-020-0495-6) and the [Chapman–Shaoxing 12-lead ECG database (Zheng et al., Scientific Data 2020)](https://doi.org/10.1038/s41597-020-0386-x). Obtain the records under their own terms; this repository contains no ECG records or UID-level predictions.
+The source datasets are [PTB-XL, version 1.0.3](https://physionet.org/content/ptb-xl/1.0.3/) (Wagner et al., *Scientific Data*, 2020; [original paper](https://doi.org/10.1038/s41597-020-0495-6)) and [A large scale 12-lead electrocardiogram database for arrhythmia study, version 1.0.0](https://physionet.org/content/ecg-arrhythmia/1.0.0/) (Zheng, Guo, and Chu, PhysioNet, 2022; [original paper](https://doi.org/10.1038/s41598-020-59821-7)). Obtain records under the datasets' terms; this repository contains no ECG records or UID-level predictions.
 
 The registered class indices are **0 SR**, **1 ST**, **2 SB**, **3 SVTA**, **4 AFIB**, **5 AFL**. The UI uses display aliases SINUS, STACH, SBRAD, SVTA, AFIB, AFL. Preserve indices when comparing logits. Raw records must supply the canonical 12 leads. PTB-XL inputs are 500 Hz; Zheng inputs are resampled to 500 Hz. A 0.5–40 Hz fourth-order Butterworth bandpass precedes the frozen three-resolution Hann STFT (128/96, 256/192, 512/384 window/overlap). Log magnitudes are resized and padded to 64×64, then averaged into one float32 tensor `[12,64,64]`.
 
@@ -34,7 +34,7 @@ python infer.py --model dscnn_natural --precision int8_qdq --record /path/to/rec
 python -m streamlit run app.py --server.address=0.0.0.0
 ```
 
-The app accepts individual PTB-XL or Zheng records, an upload ZIP, or an unnormalized fused tensor. No example ECG records are bundled. Its TensorRT UI path is exposed only when an INT8 plan and matching inspector evidence exist. CPU inference runs the source ONNX through ONNX Runtime; its precision label describes the graph, not a TensorRT engine.
+The app accepts individual PTB-XL or ECG Arrhythmia records, an upload ZIP, or an unnormalized fused tensor. No example ECG records are bundled. Its TensorRT UI path is exposed only when an INT8 plan and matching inspector evidence exist. CPU inference runs the source ONNX through ONNX Runtime; its precision label describes the graph, not a TensorRT engine.
 
 For a Jetson container, select a **locally compatible JetPack base image**; the Dockerfile deliberately has no universal base tag. Build on the physical Jetson with the device's matching image:
 
